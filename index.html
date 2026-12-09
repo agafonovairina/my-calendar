@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f5f2eb">
+<title>Мой календарь</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f2eb;color:#303b33;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{max-width:650px;margin:auto;padding:20px 16px 50px}
+h1{font-size:34px;margin:8px 0}
+h2{font-size:20px;margin:12px 0}
+small{color:#788078}
+button,input,textarea,select{font:inherit}
+button{border:0;border-radius:12px;padding:12px;cursor:pointer;background:#e8ebe4;color:#34483a}
+button:active{opacity:.7}
+.primary{background:#526e5a;color:white}
+.full{width:100%}
+.card{background:white;border-radius:22px;padding:18px;margin-top:16px;box-shadow:0 3px 18px #00000006}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.quick button{text-align:left;padding:18px;background:#e1e9df}
+.quick button+button{background:#eee3d3}
+.quick strong{display:block;font-size:23px;margin:8px 0}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:16px}
+.week{font-size:12px;color:#8a9188;padding:8px 0}
+.day{height:45px;padding:5px;background:transparent;position:relative}
+.day.selected{background:#526e5a;color:white}
+.day.today{border:1px solid #526e5a}
+.dot{display:block;width:5px;height:5px;background:#ce9b58;border-radius:50%;margin:3px auto}
+input,textarea,select{width:100%;padding:12px;border:1px solid #dfe4dc;border-radius:12px;background:#fafbf8;color:#303b33;margin:6px 0 12px}
+textarea{resize:vertical;min-height:110px}
+label{font-size:13px;color:#6b756d}
+.task{display:flex;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid #eee}
+.task input{width:21px;height:21px;margin:0;accent-color:#526e5a}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+.info strong{display:block;margin-bottom:5px}
+.done strong{text-decoration:line-through;opacity:.5}
+.task button{padding:8px;background:transparent}
+.empty{text-align:center;padding:24px;color:#90968e}
+.progress{height:6px;border-radius:8px;background:#e8ebe4;overflow:hidden;margin-top:12px}
+.progress div{height:100%;background:#789680}
+dialog{border:0;border-radius:22px;width:calc(100% - 32px);max-width:480px;padding:22px;color:#303b33}
+dialog::backdrop{background:#0007}
+.notice{background:#f2e7d6;padding:12px;border-radius:12px;margin-top:10px;font-size:13px}
+footer{text-align:center;font-size:12px;color:#888;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+<small>МОЁ ЛИЧНОЕ ПРОСТРАНСТВО</small>
+<div class="row">
+<h1>Мои планы</h1>
+<button class="primary" onclick="openTask()">＋ Задача</button>
+</div>
+<small id="greeting"></small>
+
+<div class="quick">
+<button onclick="jump(0)">
+Сегодня
+<strong id="todayDate"></strong>
+<small id="todayCount"></small>
+</button>
+<button onclick="jump(1)">
+Завтра
+<strong id="tomorrowDate"></strong>
+<small id="tomorrowCount"></small>
+</button>
+</div>
+
+<section class="card">
+<div class="row">
+<button onclick="changeMonth(-1)">❮</button>
+<h2 id="monthTitle"></h2>
+<button onclick="changeMonth(1)">❯</button>
+</div>
+<div class="calendar" id="calendar"></div>
+</section>
+
+<section class="card">
+<div class="row">
+<h2 id="selectedTitle"></h2>
+<button onclick="openTask()">＋</button>
+</div>
+<small id="progressText"></small>
+<div class="progress"><div id="progressBar"></div></div>
+<div id="taskList"></div>
+</section>
+
+<section class="card">
+<h2>📝 Заметки на день</h2>
+<textarea id="dailyNote" placeholder="Мысли, идеи, важные дела..." oninput="saveNote()"></textarea>
+<small>Сохраняются автоматически</small>
+</section>
+
+<section class="card">
+<h2>💡 Общие заметки</h2>
+<textarea id="generalNote" placeholder="Идеи, покупки, планы на будущее..." oninput="saveGeneral()"></textarea>
+</section>
+
+<section class="card">
+<h2>🔔 Напоминания</h2>
+<div id="alerts"></div>
+<button class="full" onclick="enableNotifications()">Включить уведомления</button>
+<div class="notice">Напоминания проверяются, пока календарь открыт. Для уведомлений при закрытом приложении потребуется дополнительная настройка.</div>
+</section>
+
+<section class="card">
+<h2>Настройки</h2>
+<button class="full" onclick="backup()">Скачать резервную копию</button>
+<br><br>
+<button class="full" onclick="document.getElementById('restore').click()">Восстановить данные</button>
+<input type="file" id="restore" accept=".json" hidden style="display:none" onchange="restoreData(event)">
+</section>
+<footer>Мой личный календарь ♡</footer>
+</main>
+
+<dialog id="editor">
+<form id="taskForm">
+<div class="row">
+<h2 id="editorTitle">Новая задача</h2>
+<button type="button" onclick="editor.close()">✕</button>
+</div>
+<label>Что нужно сделать?</label>
+<input id="taskName" required placeholder="Название задачи">
+<label>Дата</label>
+<input type="date" id="taskDate" required>
+<label>Время</label>
+<input type="time" id="taskTime" value="09:00" required>
+<label>Категория</label>
+<select id="taskCategory">
+<option>Личное</option>
+<option>Работа</option>
+<option>Дети</option>
+<option>Здоровье</option>
+<option>Финансы</option>
+<option>Покупки</option>
+<option>Другое</option>
+</select>
+<label>Напомнить</label>
+<select id="taskReminder">
+<option value="-1">Без напоминания</option>
+<option value="0">В назначенное время</option>
+<option value="15">За 15 минут</option>
+<option value="30">За 30 минут</option>
+<option value="60">За час</option>
+<option value="1440">За сутки</option>
+</select>
+<label>Дополнительная информация</label>
+<textarea id="taskDetails" placeholder="Адрес, телефон, подробности"></textarea>
+<button class="primary full" type="submit">Сохранить задачу</button>
+</form>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const storageKey='personalCalendarV1';
+let data={tasks:[],notes:{},general:''};
+try{
+const saved=localStorage.getItem(storageKey);
+if(saved)data=JSON.parse(saved);
+}catch(e){}
+let selected=new Date();
+let month=selected.getMonth();
+let year=selected.getFullYear();
+let editing=null;
+const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const colors={'Личное':'#ad92bd','Работа':'#c49b58','Дети':'#83a9d2','Здоровье':'#7fa68a','Финансы':'#cf9292','Покупки':'#c8aa84','Другое':'#a3aaa1'};
+function key(d){
+return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function dateOffset(n){
+let d=new Date();d.setDate(d.getDate()+n);return d;
+}
+function format(d){
+return d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+}
+function save(){
+try{localStorage.setItem(storageKey,JSON.stringify(data))}
+catch(e){alert('Не удалось сохранить данные. Сделайте резервную копию.')}
+}
+function jump(n){
+selected=dateOffset(n);month=selected.getMonth();year=selected.getFullYear();render();
+}
+function changeMonth(n){
+let d=new Date(year,month+n,1);
+year=d.getFullYear();month=d.getMonth();selected=d;render();
+}
+function selectDay(n){
+selected=new Date(year,month,n);render();
+}
+function render(){
+$('greeting').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+$('todayDate').textContent=format(dateOffset(0));
+$('tomorrowDate').textContent=format(dateOffset(1));
+$('todayCount').textContent=data.tasks.filter(t=>t.date===key(dateOffset(0))&&!t.done).length+' задач';
+$('tomorrowCount').textContent=data.tasks.filter(t=>t.date===key(dateOffset(1))&&!t.done).length+' задач';
+$('monthTitle').textContent=months[month]+' '+year;
+const cal=$('calendar');cal.replaceChildren();
+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(w=>{
+let el=document.createElement('div');el.className='week';el.textContent=w;cal.append(el);
+});
+let offset=(new Date(year,month,1).getDay()+6)%7;
+for(let i=0;i<offset;i++)cal.append(document.createElement('div'));
+let count=new Date(year,month+1,0).getDate();
+for(let i=1;i<=count;i++){
+let d=new Date(year,month,i);
+let b=document.createElement('button');
+b.className='day'+(key(d)===key(selected)?' selected':'')+(key(d)===key(new Date())?' today':'');
+b.textContent=i;b.onclick=()=>selectDay(i);
+if(data.tasks.some(t=>t.date===key(d)&&!t.done)){
+let dot=document.createElement('span');dot.className='dot';b.append(dot);
+}
+cal.append(b);
+}
+$('selectedTitle').textContent=format(selected);
+$('dailyNote').value=data.notes[key(selected)]||'';
+$('generalNote').value=data.general||'';
+const tasks=data.tasks.filter(t=>t.date===key(selected)).sort((a,b)=>a.time.localeCompare(b.time));
+let completed=tasks.filter(t=>t.done).length;
+$('progressText').textContent='Выполнено '+completed+' из '+tasks.length;
+$('progressBar').style.width=(tasks.length?completed/tasks.length*100:0)+'%';
+const list=$('taskList');list.replaceChildren();
+if(!tasks.length){
+let e=document.createElement('div');e.className='empty';e.textContent='На этот день пока нет задач';list.append(e);
+}
+tasks.forEach(t=>{
+let row=document.createElement('div');row.className='task'+(t.done?' done':'');
+row.style.borderLeft='3px solid '+(colors[t.category]||'#aaa');row.style.paddingLeft='10px';
+let check=document.createElement('input');check.type='checkbox';check.checked=t.done;
+check.onchange=()=>{t.done=check.checked;save();render()};
+let info=document.createElement('div');info.className='info';
+let title=document.createElement('strong');title.textContent=t.name;
+let meta=document.createElement('small');meta.textContent=t.time+' · '+t.category+(t.reminder>=0?' · 🔔':'');
+info.append(title,meta);
+if(t.details){
+let detail=document.createElement('div');detail.style.fontSize='13px';detail.style.marginTop='5px';detail.textContent=t.details;info.append(detail);
+}
+let edit=document.createElement('button');edit.textContent='✎';edit.onclick=()=>openTask(t.id);
+let move=document.createElement('button');move.textContent='→';move.title='Перенести на завтра';move.onclick=()=>{
+if(confirm('Перенести задачу на завтра?')){t.date=key(dateOffset(1));t.notified=false;save();render()}
+};
+let del=document.createElement('button');del.textContent='✕';del.onclick=()=>{
+if(confirm('Удалить задачу?')){data.tasks=data.tasks.filter(x=>x.id!==t.id);save();render()}
+};
+row.append(check,info,edit,move,del);list.append(row);
+});
+}
+function openTask(id){
+editing=id||null;
+let t=data.tasks.find(x=>x.id===id);
+$('editorTitle').textContent=t?'Редактировать задачу':'Новая задача';
+$('taskName').value=t?t.name:'';
+$('taskDate').value=t?t.date:key(selected);
+$('taskTime').value=t?t.time:'09:00';
+$('taskCategory').value=t?t.category:'Личное';
+$('taskReminder').value=t?t.reminder:'30';
+$('taskDetails').value=t?t.details:'';
+$('editor').showModal();
+}
+$('taskForm').onsubmit=e=>{
+e.preventDefault();
+let old=data.tasks.find(t=>t.id===editing);
+let t={
+id:editing||Date.now().toString()+Math.random(),
+name:$('taskName').value.trim(),
+date:$('taskDate').value,
+time:$('taskTime').value,
+category:$('taskCategory').value,
+reminder:Number($('taskReminder').value),
+details:$('taskDetails').value,
+done:old?old.done:false,
+notified:false
+};
+if(!t.name)return;
+data.tasks=data.tasks.filter(x=>x.id!==t.id);
+data.tasks.push(t);
+save();$('editor').close();
+selected=new Date(t.date+'T12:00:00');month=selected.getMonth();year=selected.getFullYear();
+render();checkReminders();
+};
+function saveNote(){data.notes[key(selected)]=$('dailyNote').value;save()}
+function saveGeneral(){data.general=$('generalNote').value;save()}
+async function enableNotifications(){
+try{
+if(!('Notification' in window))throw Error();
+let p=await Notification.requestPermission();
+alert(p==='granted'?'Уведомления разрешены':'Уведомления не разрешены. Напоминания будут видны в календаре.');
+}catch(e){alert('Этот браузер не поддерживает такой способ уведомлений. Напоминания будут видны внутри календаря.')}
+}
+function checkReminders(){
+let now=Date.now();
+data.tasks.forEach(t=>{
+if(t.done||t.notified||t.reminder<0)return;
+let due=new Date(t.date+'T'+t.time).getTime()-t.reminder*60000;
+if(now>=due){
+t.notified=true;save();
+let msg=document.createElement('div');msg.className='notice';
+msg.textContent='🔔 '+t.name+' — '+t.date+' '+t.time;
+$('alerts').prepend(msg);
+try{
+if('Notification' in window&&Notification.permission==='granted'){
+new Notification('Мой календарь',{body:t.name+' в '+t.time});
+}
+}catch(e){}
+}
+});
+}
+function backup(){
+let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+let url=URL.createObjectURL(blob);
+let a=document.createElement('a');a.href=url;a.download='calendar-backup.json';a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function restoreData(e){
+try{
+let d=JSON.parse(await e.target.files[0].text());
+if(!Array.isArray(d.tasks)||!d.notes||typeof d.general!=='string')throw Error();
+if(confirm('Заменить текущие данные резервной копией?')){
+data=d;save();render();checkReminders();
+}
+}catch(err){alert('Не удалось прочитать резервную копию')}
+e.target.value='';
+}
+render();
+checkReminders();
+setInterval(checkReminders,15000);
+document.addEventListener('visibilitychange',()=>{
+if(!document.hidden){render();checkReminders()}
+});
+</script>
+</body>
+</html>
